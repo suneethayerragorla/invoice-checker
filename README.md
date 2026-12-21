@@ -90,3 +90,19 @@ Run the tests using:
 Developed as part of a SmartDocs technical assignment.
 
 The application supports AI-based invoice extraction, automatic verification, duplicate detection, and human approval.
+## 📸 Application Screenshots
+
+### Clean Invoice
+![Clean Invoice](screenshots/clean-invoice.png)
+
+### Duplicate Invoice
+![Duplicate Invoice](screenshots/duplicate-invoice.png)
+
+### Human Review
+![Human Review](screenshots/human-review.png)
+
+### Approved Invoices
+![Approved Invoices](screenshots/approved-invoices.png)
+
+### Undo Approval
+![Undo Approval](screenshots/undo-approval.png)
