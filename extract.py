@@ -57,6 +57,9 @@ def extract_invoice(file_bytes, mime_type):
                 return json.loads(response.text), None
             except Exception as e:
                 last_error = f"{model}: {str(e)[:150]}"
+                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                    # quota used up: trying more models only wastes requests
+                    return None, "AI quota used up for now. " + last_error
                 time.sleep(3)
     return None, last_error
 

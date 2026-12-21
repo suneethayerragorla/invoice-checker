@@ -60,6 +60,9 @@ result = st.session_state["result"]
 if result["error"]:
     st.error("🟠 NEEDS A HUMAN LOOK: the AI could not read this invoice. Please check it by hand.")
     st.caption(f"Technical detail: {result['error']}")
+    if st.button("Try again"):
+        st.session_state.pop("result", None)
+        st.rerun()
     st.stop()
 
 data = result["data"]
