@@ -106,3 +106,28 @@ The application supports AI-based invoice extraction, automatic verification, du
 
 ### Undo Approval
 ![Undo Approval](screenshots/undo-approval.png)
+## 🧠 Design Choices
+
+- **Google Gemini AI:** Used to extract structured invoice details from uploaded PDF files.
+- **Python validation:** Used separate checks to verify required fields, invoice dates, totals, and calculation consistency.
+- **SQLite database:** Used to maintain approved invoice records and support duplicate detection.
+- **Human approval:** The application does not automatically approve or pay invoices. The user makes the final decision.
+- **Manual entry:** Provided as a fallback when AI extraction is unavailable or unsuccessful.
+
+## 📋 Assumptions
+
+- The first version supports supplier invoices in PDF format.
+- Invoice details are extracted using Google Gemini AI.
+- An invoice is considered a possible duplicate when its PDF content hash matches a previously approved invoice, or when its vendor name and invoice number match an approved record.
+- Duplicate detection checks previously approved invoices, not every uploaded invoice.
+- Missing, unreadable, or inconsistent information requires human review.
+- The final approval decision always belongs to the user.
+
+## ⚠️ Known Limitations
+
+- The current version supports PDF invoices only.
+- AI extraction depends on Gemini API availability and usage limits.
+- Poor-quality or unclear scanned invoices may not be extracted correctly.
+- Duplicate detection depends on the invoice records available in the local database.
+- The application is a prototype and does not directly connect to a real accounting or payment system.
+- The application does not make payments or automatically approve invoices.
