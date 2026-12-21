@@ -14,6 +14,12 @@ Try the Invoice Checker application:
 
 [Open Invoice Checker](https://invoice-checker-gbxwqmhfuvb9aq8e8hgbqi.streamlit.app/)
 
+## 🎥 Project Demo
+
+Watch the project demonstration:
+
+[Watch Invoice Checker Demo](https://www.loom.com/share/b989789681c643fda5d7e1b14ffb8ff3)
+
 ## 🎯 Problem Statement
 
 Manually checking supplier invoices can lead to typing mistakes, missed errors, and duplicate payments.
