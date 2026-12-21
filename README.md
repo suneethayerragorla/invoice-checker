@@ -8,6 +8,12 @@ Invoice Checker helps staff verify supplier invoices uploaded as PDF files.
 
 The application uses AI to extract invoice details and automatic validation checks to identify potential problems. The final approval decision remains with the human user.
 
+## 🌐 Live Application
+
+Try the Invoice Checker application:
+
+[Open Invoice Checker](https://invoice-checker-gbxwqmhfuvb9aq8e8hgbqi.streamlit.app/)
+
 ## 🎯 Problem Statement
 
 Manually checking supplier invoices can lead to typing mistakes, missed errors, and duplicate payments.
