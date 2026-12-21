@@ -11,7 +11,14 @@ load_dotenv()
 
 client = genai.Client(http_options=types.HttpOptions(timeout=90000))  # 90 seconds
 
-MODELS = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"]
+# Each model has its own quota. If one is used up, the next one is tried.
+MODELS = [
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-omni-1.2-flash",
+    "gemini-4-hydrogen",
+]
 
 PROMPT = """You are reading a supplier invoice. Extract the fields below.
 Rules:
@@ -40,7 +47,7 @@ JSON shape:
 
 def extract_invoice(file_bytes, mime_type):
     """Ask the AI to read the invoice. Returns (data, error_message)."""
-    last_error = "unknown error"
+    errors = []
     for model in MODELS:
         for attempt in range(1, 3):
             try:
@@ -54,14 +61,15 @@ def extract_invoice(file_bytes, mime_type):
                         response_mime_type="application/json"
                     ),
                 )
-                return json.loads(response.text), None
+                data = json.loads(response.text)
+                data["_model"] = model  # remember which model read it
+                return data, None
             except Exception as e:
-                last_error = f"{model}: {str(e)[:150]}"
+                errors.append(f"{model}: {str(e)[:90]}")
                 if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
-                    # quota used up: trying more models only wastes requests
-                    return None, "AI quota used up for now. " + last_error
+                    break  # this model's quota is used up: try the next model
                 time.sleep(3)
-    return None, last_error
+    return None, "No AI model could read this invoice. " + " | ".join(errors[-3:])
 
 
 def guess_mime(path):
