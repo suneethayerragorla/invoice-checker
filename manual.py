@@ -1,46 +1,87 @@
+
+import math
 import pandas as pd
 import streamlit as st
+
 
 EMPTY_ITEMS = pd.DataFrame(
     {
         "description": [""],
-        "quantity": [float("nan")],
-        "unit_price": [float("nan")],
-        "amount": [float("nan")],
+        "quantity": [None],
+        "unit_price": [None],
+        "amount": [None],
     }
 )
 
 
 def _text(value):
-    """Clean text typed by the clerk. Empty text becomes None."""
-    if value is None or (not isinstance(value, str) and pd.isna(value)):
+    """Convert empty text into None."""
+
+    if value is None:
         return None
+
     value = str(value).strip()
-    return value or None
+
+    return value if value else None
 
 
 def _num(value):
-    """Turn a table or form value into a float, or None if it is empty."""
-    if value is None or pd.isna(value):
+    """Convert a value into a valid number or None."""
+
+    if value is None:
         return None
-    return float(value)
+
+    try:
+        number = float(value)
+
+        if not math.isfinite(number):
+            return None
+
+        return number
+
+    except (TypeError, ValueError):
+        return None
 
 
-def build_invoice(vendor, invoice_number, invoice_date, due_date, currency,
-                  subtotal, tax, total, items_df):
-    """Put what the clerk typed into the same shape the AI returns."""
+def build_invoice(
+    vendor,
+    invoice_number,
+    invoice_date,
+    due_date,
+    currency,
+    subtotal,
+    tax,
+    total,
+    items_df
+):
+    """Create invoice data in the same format as Gemini."""
+
     items = []
+
     for row in items_df.to_dict("records"):
-        desc = _text(row.get("description"))
-        qty = _num(row.get("quantity"))
-        price = _num(row.get("unit_price"))
+
+        description = _text(row.get("description"))
+        quantity = _num(row.get("quantity"))
+        unit_price = _num(row.get("unit_price"))
         amount = _num(row.get("amount"))
-        if desc is None and qty is None and price is None and amount is None:
-            continue  # skip empty rows
+
+        if (
+            description is None
+            and quantity is None
+            and unit_price is None
+            and amount is None
+        ):
+            continue
+
         items.append(
-            {"description": desc or "", "quantity": qty,
-             "unit_price": price, "amount": amount}
+            {
+                "description": description or "",
+                "quantity": quantity,
+                "unit_price": unit_price,
+                "amount": amount,
+            }
         )
+
     return {
         "vendor": _text(vendor),
         "invoice_number": _text(invoice_number),
@@ -55,32 +96,88 @@ def build_invoice(vendor, invoice_number, invoice_date, due_date, currency,
 
 
 def manual_form():
-    """Show the form. Returns the invoice dict when submitted, otherwise None."""
-    st.subheader("Enter the invoice details by hand")
+    """Display the manual invoice form."""
+
+    st.subheader("Enter invoice details manually")
+
     st.caption(
-        "Look at the invoice and type what it says. "
-        "The same safety checks run on what you type."
+        "Check the original invoice and enter its details carefully. "
+        "The same validation rules will be applied."
     )
+
     with st.form("manual_form"):
-        c1, c2, c3 = st.columns(3)
-        vendor = c1.text_input("Vendor")
-        invoice_number = c2.text_input("Invoice number")
-        currency = c3.text_input("Currency (for example USD)")
-        c4, c5 = st.columns(2)
-        invoice_date = c4.text_input("Invoice date (YYYY-MM-DD)")
-        due_date = c5.text_input("Due date (YYYY-MM-DD)")
-        st.write("**Line items** (use the empty row at the bottom to add more)")
+
+        col1, col2, col3 = st.columns(3)
+
+        vendor = col1.text_input("Vendor")
+
+        invoice_number = col2.text_input(
+            "Invoice number"
+        )
+
+        currency = col3.text_input(
+            "Currency (example: USD)"
+        )
+
+        col4, col5 = st.columns(2)
+
+        invoice_date = col4.text_input(
+            "Invoice date (YYYY-MM-DD)"
+        )
+
+        due_date = col5.text_input(
+            "Due date (YYYY-MM-DD)"
+        )
+
+        st.write("**Line items**")
+
         items_df = st.data_editor(
-            EMPTY_ITEMS, num_rows="dynamic", hide_index=True, key="manual_items"
+            EMPTY_ITEMS,
+            num_rows="dynamic",
+            hide_index=True,
+            key="manual_items"
         )
-        c6, c7, c8 = st.columns(3)
-        subtotal = c6.number_input("Subtotal", value=None, step=0.01, format="%.2f")
-        tax = c7.number_input("Tax", value=None, step=0.01, format="%.2f")
-        total = c8.number_input("Total", value=None, step=0.01, format="%.2f")
-        submitted = st.form_submit_button("Check these details", type="primary")
+
+        col6, col7, col8 = st.columns(3)
+
+        subtotal = col6.number_input(
+            "Subtotal",
+            value=None,
+            step=0.01,
+            format="%.2f"
+        )
+
+        tax = col7.number_input(
+            "Tax",
+            value=None,
+            step=0.01,
+            format="%.2f"
+        )
+
+        total = col8.number_input(
+            "Total",
+            value=None,
+            step=0.01,
+            format="%.2f"
+        )
+
+        submitted = st.form_submit_button(
+            "Check these details",
+            type="primary"
+        )
+
     if submitted:
+
         return build_invoice(
-            vendor, invoice_number, invoice_date, due_date, currency,
-            subtotal, tax, total, items_df,
+            vendor,
+            invoice_number,
+            invoice_date,
+            due_date,
+            currency,
+            subtotal,
+            tax,
+            total,
+            items_df
         )
+
     return None

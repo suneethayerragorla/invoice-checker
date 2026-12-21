@@ -1,98 +1,233 @@
+
 import json
+import os
 import sys
 import time
+from pathlib import Path
+
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-from checks import check_invoice, verdict
 
-load_dotenv()
+# Load API key from local .env file
+load_dotenv(dotenv_path=Path(__file__).with_name(".env"))
 
-client = genai.Client(http_options=types.HttpOptions(timeout=90000))  # 90 seconds
 
-# Each model has its own quota. If one is used up, the next one is tried.
-MODELS = [
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
-    "gemini-omni-1.2-flash",
-    "gemini-4-hydrogen",
-]
+MODEL = "gemini-3.5-flash-lite"
 
-PROMPT = """You are reading a supplier invoice. Extract the fields below.
+MAX_RETRIES = 3
+
+
+def get_api_key():
+    """Get Gemini API key securely."""
+
+    key = os.getenv("GEMINI_API_KEY")
+
+    if not key:
+        try:
+            import streamlit as st
+            key = st.secrets.get("GEMINI_API_KEY")
+        except Exception:
+            key = None
+
+    return key
+
+
+def get_client():
+    """Create Gemini client."""
+
+    api_key = get_api_key()
+
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY is not configured.")
+
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=90000)
+    )
+
+
+PROMPT = """
+You are reading a supplier invoice.
+
+Extract the invoice information carefully.
+
 Rules:
-- Return ONLY valid JSON, nothing else.
-- If a field is not clearly visible, use null. NEVER guess or invent values.
-- Dates must be in YYYY-MM-DD format.
-- Money values must be plain numbers (no currency symbols, no commas).
+- Return ONLY valid JSON.
+- Never guess or invent information.
+- If a value is not clearly visible, use null.
+- Dates must use YYYY-MM-DD format.
+- Money values must be plain numbers.
+- Keep line items separate.
 
-JSON shape:
+Return this JSON structure:
+
 {
-  "vendor": string or null,
-  "invoice_number": string or null,
-  "invoice_date": string or null,
-  "due_date": string or null,
-  "currency": string or null,
-  "line_items": [
-    {"description": string, "quantity": number or null,
-     "unit_price": number or null, "amount": number or null}
-  ],
-  "subtotal": number or null,
-  "tax": number or null,
-  "total": number or null
+    "vendor": null,
+    "invoice_number": null,
+    "invoice_date": null,
+    "due_date": null,
+    "currency": null,
+    "line_items": [
+        {
+            "description": null,
+            "quantity": null,
+            "unit_price": null,
+            "amount": null
+        }
+    ],
+    "subtotal": null,
+    "tax": null,
+    "total": null
 }
 """
 
 
+def guess_mime(path):
+    """Identify uploaded file type."""
+
+    path = path.lower()
+
+    if path.endswith(".pdf"):
+        return "application/pdf"
+
+    if path.endswith(".png"):
+        return "image/png"
+
+    if path.endswith((".jpg", ".jpeg")):
+        return "image/jpeg"
+
+    raise ValueError("Use a PDF, PNG or JPG file.")
+
+
 def extract_invoice(file_bytes, mime_type):
-    """Ask the AI to read the invoice. Returns (data, error_message)."""
-    errors = []
-    for model in MODELS:
-        for attempt in range(1, 3):
+    """Read invoice using Gemini with temporary error retries."""
+
+    try:
+        client = get_client()
+
+        for attempt in range(MAX_RETRIES):
+
             try:
+
                 response = client.models.generate_content(
-                    model=model,
+                    model=MODEL,
                     contents=[
-                        types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
+                        types.Part.from_bytes(
+                            data=file_bytes,
+                            mime_type=mime_type
+                        ),
                         PROMPT,
                     ],
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json"
                     ),
                 )
+
+                if not response.text:
+                    return None, "AI returned an empty response."
+
                 data = json.loads(response.text)
-                data["_model"] = model  # remember which model read it
+
+                if not isinstance(data, dict):
+                    return None, "AI returned an invalid invoice structure."
+
+                data["_model"] = MODEL
+
                 return data, None
-            except Exception as e:
-                errors.append(f"{model}: {str(e)[:90]}")
-                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
-                    break  # this model's quota is used up: try the next model
-                time.sleep(3)
-    return None, "No AI model could read this invoice. " + " | ".join(errors[-3:])
 
+            except Exception as error:
 
-def guess_mime(path):
-    p = path.lower()
-    if p.endswith(".pdf"):
-        return "application/pdf"
-    if p.endswith(".png"):
-        return "image/png"
-    if p.endswith((".jpg", ".jpeg")):
-        return "image/jpeg"
-    raise ValueError("Use a PDF, PNG or JPG file")
+                error_text = str(error).upper()
+
+                temporary_error = (
+                    "503" in error_text
+                    or "UNAVAILABLE" in error_text
+                    or "INTERNAL" in error_text
+                    or "500" in error_text
+                )
+
+                if temporary_error and attempt < MAX_RETRIES - 1:
+
+                    wait_seconds = 2 ** (attempt + 1)
+
+                    print(
+                        f"Gemini temporarily unavailable. "
+                        f"Retrying in {wait_seconds} seconds..."
+                    )
+
+                    time.sleep(wait_seconds)
+                    continue
+
+                raise
+
+    except json.JSONDecodeError:
+
+        print("GEMINI ERROR: Invalid JSON response.")
+
+        return None, "AI returned invalid JSON."
+
+    except Exception as error:
+
+        print("GEMINI ERROR TYPE:", type(error).__name__)
+        print("GEMINI ERROR DETAILS:", str(error)[:500])
+
+        error_text = str(error).upper()
+
+        if "401" in error_text or "UNAUTHENTICATED" in error_text:
+            return None, (
+                "Gemini API authentication failed. "
+                "Check your API key configuration."
+            )
+
+        if "403" in error_text or "PERMISSION_DENIED" in error_text:
+            return None, (
+                "Gemini API permission denied. "
+                "Check your API access."
+            )
+
+        if "429" in error_text or "RESOURCE_EXHAUSTED" in error_text:
+            return None, (
+                "Gemini API quota is exhausted. "
+                "Try again later."
+            )
+
+        if "503" in error_text or "UNAVAILABLE" in error_text:
+            return None, (
+                "Gemini is temporarily unavailable even after retries. "
+                "Please try again later."
+            )
+
+        return None, (
+            "AI could not read this invoice. "
+            "Please check it manually."
+        )
 
 
 if __name__ == "__main__":
+
+    if len(sys.argv) < 2:
+        print("Usage: py extract.py invoice.pdf")
+        sys.exit(1)
+
     path = sys.argv[1]
-    with open(path, "rb") as f:
-        data, error = extract_invoice(f.read(), guess_mime(path))
-    if error:
-        print("AI failed:", error)
-        print("\nVERDICT: NEEDS A HUMAN LOOK (the AI could not read this invoice)")
-    else:
-        print(json.dumps(data, indent=2))
-        problems = check_invoice(data)
-        print("\nVERDICT:", verdict(problems))
-        for p in problems:
-            print(" -", p)
+
+    try:
+
+        with open(path, "rb") as file:
+
+            data, error = extract_invoice(
+                file.read(),
+                guess_mime(path)
+            )
+
+        if error:
+            print("AI failed:", error)
+
+        else:
+            print(json.dumps(data, indent=2))
+
+    except Exception as error:
+
+        print("FILE ERROR:", str(error))

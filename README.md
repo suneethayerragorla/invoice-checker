@@ -51,6 +51,10 @@ The AI only reads the invoice. Fixed Python rules decide the verdict, because ru
 - Dates: valid, not in the future, not older than a year, due date not before invoice date
 - Duplicate: same vendor + invoice number already approved
 
+Duplicates are shown with a distinct **DUPLICATE** status. An invoice is added to
+duplicate history only after approval. After approving, use **Check this invoice
+again for duplicates** to recheck the same extracted invoice against that history.
+
 **If the AI cannot read an invoice**
 
 If the free AI quota is used up or the service is busy, the page says "Needs a human look" and shows a form. The clerk types the details in by hand, and the same safety checks run on what they type. The page marks these invoices as "typed in by the clerk, not read by the AI". Nothing is ever approved automatically.

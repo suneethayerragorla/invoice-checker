@@ -1,4 +1,8 @@
 .env
-venv/
+.env.*
+!.env.example
+invoices.db
 __pycache__/
-*.db
+*.pyc
+.venv/
+venv/
